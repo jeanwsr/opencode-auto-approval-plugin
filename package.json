@@ -31,7 +31,8 @@
         "types": "./dist/index.d.cts",
         "default": "./dist/index.cjs"
       }
-    }
+    },
+    "./server": "./dist/index.js"
   },
   "main": "dist/index.cjs",
   "module": "dist/index.js",
