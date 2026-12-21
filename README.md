@@ -929,7 +929,7 @@ grant does not exist yet and the native ask stays with a human.
 
 | Mode                                                 | Reviewed operations                                           | `allow`                                              | `deny`                               | `escalate` / reviewer failure                             |
 | ---------------------------------------------------- | ------------------------------------------------------------- | ---------------------------------------------------- | ------------------------------------ | --------------------------------------------------------- |
-| `on-ask` (default)                                   | Only operations that OpenCode already decided should ask      | Approves the request once                            | Leaves the OpenCode approval pending | Leaves the OpenCode approval pending                      |
+| `on-ask` (default)                                   | Only operations that OpenCode already decided should ask      | Approves the request once                            | Rejects the request                  | Leaves the OpenCode approval pending                      |
 | `all-tools`                                          | Every intercepted tool call, including OpenCode-allowed calls | Runs the tool                                        | Blocks the tool                      | Blocks the tool and reports that human review is required |
 | `all-tools` with `allToolsNativeAsks: "review"` (V2) | Every intercepted tool call, plus the native asks it raises   | Runs the tool and answers its same-action native ask | Blocks the tool                      | Blocks the tool; an extra native action is denied         |
 
@@ -937,8 +937,8 @@ On OpenCode 2.x, `on-ask` (and `all-tools` with `allToolsNativeAsks: "review"`, 
 of reviewed calls only) runs inside the `permission.evaluate` hook: an `allow` verdict turns the
 pending `ask` into `allow` before the permission prompt is shown, and the reviewer's reason is
 attached as the permission message. On OpenCode 1.x the plugin listens for the permission bus
-event and replies `once` through the SDK. In both cases anything other than `allow` leaves
-OpenCode's native human permission UI untouched.
+event and replies `once` (allow) or `reject` (deny) through the SDK. In both cases an
+`escalate` verdict or a reviewer failure leaves OpenCode's native human permission UI untouched.
 
 OpenCode's plugin API does not provide a way to create and await a new permission dialogue from
 `tool.execute.before`. Therefore, `all-tools` fails closed for an `escalate` verdict: the tool does

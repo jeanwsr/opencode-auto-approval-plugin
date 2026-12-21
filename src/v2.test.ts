@@ -445,7 +445,7 @@ describe("V2 plugin (opencode 2.x)", () => {
     expect(event.effect).toBe("allow");
   });
 
-  it("never turns a deny verdict into allow", async () => {
+  it("rejects a denied ask instead of leaving it pending", async () => {
     const { context, hooks } = createContext();
     const { plugin } = createPlugin({ verdict: "deny" });
     await plugin.setup(context as never);
@@ -453,7 +453,7 @@ describe("V2 plugin (opencode 2.x)", () => {
     const event = askEvent();
     await hooks["permission.evaluate"]?.(event);
 
-    expect(event.effect).toBe("ask");
+    expect(event).toMatchObject({ effect: "deny", message: "reviewed" });
   });
 
   it("does not register the permission hook in all-tools mode", async () => {

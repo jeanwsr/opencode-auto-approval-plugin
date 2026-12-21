@@ -427,6 +427,31 @@ describe("V1 plugin (opencode 1.x)", () => {
     );
   });
 
+  it("rejects a denied ask request through the SDK", async () => {
+    const { context, reply } = createContext();
+    const { plugin } = createPlugin({ verdict: "deny" });
+    const hooks = await plugin(context as never, {});
+
+    await hooks.event?.({
+      event: {
+        type: "permission.asked",
+        properties: {
+          id: "permission-1",
+          sessionID: "session-1",
+          permission: "bash",
+          patterns: ["rm -rf /"],
+          metadata: {},
+        },
+      },
+    } as never);
+
+    expect(reply).toHaveBeenCalledWith({
+      path: { id: "session-1", permissionID: "permission-1" },
+      query: { directory: "/workspace" },
+      body: { response: "reject" },
+    });
+  });
+
   it("leaves an ask request for a human when the reviewer escalates", async () => {
     const { context, reply } = createContext();
     const { plugin } = createPlugin({ verdict: "escalate" });

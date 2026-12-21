@@ -11,9 +11,9 @@ export type PluginDependencies = {
 };
 
 /**
- * `on-ask` semantics shared by both plugin generations: only an explicit
- * `allow` verdict is acted on; `deny`, `escalate` and any reviewer failure
- * leave the human permission prompt in place.
+ * `on-ask` semantics shared by both plugin generations: an explicit `allow`
+ * approves the request and an explicit `deny` rejects it; `escalate` and any
+ * reviewer failure leave the human permission prompt in place.
  */
 export async function reviewForApproval(input: {
   reviewer: Pick<Reviewer, "review">;
@@ -21,7 +21,7 @@ export async function reviewForApproval(input: {
 }): Promise<ReviewVerdict | undefined> {
   try {
     const decision = await input.reviewer.review(input.request);
-    return decision.verdict === "allow" ? decision : undefined;
+    return decision.verdict === "allow" || decision.verdict === "deny" ? decision : undefined;
   } catch {
     return undefined;
   }

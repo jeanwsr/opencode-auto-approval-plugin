@@ -244,7 +244,7 @@ export function createV1Plugin(dependencies: PluginDependencies): Plugin {
           await context.client.postSessionIdPermissionsPermissionId({
             path: { id: request.sessionID, permissionID: request.id },
             query: { directory: context.directory },
-            body: { response: "once" },
+            body: { response: decision.verdict === "allow" ? "once" : "reject" },
           });
         } catch {
           // Fail closed: preserve the original human permission prompt.

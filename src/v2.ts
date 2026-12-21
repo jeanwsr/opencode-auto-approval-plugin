@@ -224,7 +224,7 @@ export function createV2Plugin(dependencies: PluginDependencies): Plugin.Plugin 
             },
           });
           if (decision === undefined || intent.changed()) return;
-          event.effect = "allow";
+          event.effect = decision.verdict === "allow" ? "allow" : "deny";
           event.message = decision.reason;
         });
         return;
@@ -293,11 +293,14 @@ export function createV2Plugin(dependencies: PluginDependencies): Plugin.Plugin 
             nativeGrants.delete(key);
             return;
           }
-          if (decision === undefined) {
+          if (decision === undefined || decision.verdict !== "allow") {
             // Fail closed on deny, escalate or reviewer failures, without
             // surprising the user with an interactive native prompt.
             event.effect = "deny";
-            event.message = "Additional native permission was not approved by auto-review.";
+            event.message =
+              decision?.verdict === "deny"
+                ? decision.reason
+                : "Additional native permission was not approved by auto-review.";
             return;
           }
           event.effect = "allow";
