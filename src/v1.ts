@@ -168,7 +168,7 @@ type PermissionResponder = {
 async function respondToPermission(
   context: PermissionResponder,
   request: PermissionRequest,
-  decision: { verdict: "allow" | "deny"; reason: string },
+  decision: { verdict: "allow" | "deny" | "escalate"; reason: string },
 ): Promise<void> {
   const reply = decision.verdict === "allow" ? "once" : "reject";
   const message = decision.verdict === "deny" ? decision.reason : undefined;
