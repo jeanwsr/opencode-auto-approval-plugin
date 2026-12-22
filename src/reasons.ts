@@ -88,11 +88,12 @@ export class ReasonLoggingReviewer implements Reviewer {
       return decision;
     } catch (error) {
       try {
+        const message = error instanceof Error ? error.message : String(error);
         this.#log({
           time: new Date().toISOString(),
           verdict: "error",
           action: input.action,
-          reason: "",
+          reason: redactSecrets({ text: message, apiKeys: this.#apiKeys }),
         });
       } catch {
         // Logging must never hide a backend failure.

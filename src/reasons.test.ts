@@ -127,7 +127,9 @@ describe("ReasonLoggingReviewer", () => {
     });
 
     await expect(reviewer.review(request)).rejects.toBe(failure);
-    expect(log).toHaveBeenCalledWith(expect.objectContaining({ verdict: "error", action: "bash" }));
+    expect(log).toHaveBeenCalledWith(
+      expect.objectContaining({ verdict: "error", action: "bash", reason: "Reviewer timed out." }),
+    );
   });
 
   it("keeps the decision when logging throws", async () => {
