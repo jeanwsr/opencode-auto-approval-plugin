@@ -52,7 +52,10 @@ type SdkClient = {
       path: { id: string };
       query: { directory: string; limit: number };
     }): Promise<unknown>;
-    create(input: { query: { directory: string } }): Promise<unknown>;
+    create(input: {
+      query: { directory: string };
+      body?: { parentID?: string; title?: string };
+    }): Promise<unknown>;
     prompt(input: {
       path: { id: string };
       query: { directory: string };
@@ -64,6 +67,7 @@ type SdkClient = {
       };
     }): Promise<unknown>;
     abort?(input: { path: { id: string }; query: { directory: string } }): Promise<unknown>;
+    delete?(input: { path: { id: string }; query: { directory: string } }): Promise<unknown>;
   };
 };
 
@@ -75,8 +79,11 @@ export function createV1SessionClient(input: {
   // The V1 SDK picks the model per prompt, so remember the session's choice.
   const models = new Map<string, ModelReference>();
   return {
-    create: async ({ model }) => {
-      const session = await input.client.session.create({ query });
+    create: async ({ model, parentID }) => {
+      const session = await input.client.session.create({
+        query,
+        ...(parentID ? { body: { parentID } } : {}),
+      });
       const sessionID = sessionIdentifier(session);
       if (model) models.set(sessionID, model);
       return { sessionID };
@@ -99,6 +106,10 @@ export function createV1SessionClient(input: {
     abort: ({ sessionID }) => {
       models.delete(sessionID);
       return input.client.session.abort?.({ path: { id: sessionID }, query }) ?? Promise.resolve();
+    },
+    remove: ({ sessionID }) => {
+      models.delete(sessionID);
+      return input.client.session.delete?.({ path: { id: sessionID }, query }) ?? Promise.resolve();
     },
   };
 }
@@ -131,13 +142,6 @@ function rejectV2OnlyOptions(configuration: PluginConfiguration): void {
   // The native ask bridge needs V2's permission.evaluate hook.
   if (configuration.allToolsNativeAsks === "review") {
     throw invalidOptions('allToolsNativeAsks "review" needs OpenCode 2.x.');
-  }
-  // V1 reviewer sessions are never removed.
-  if (
-    configuration.reviewer.agent.runtime === "opencode" &&
-    configuration.reviewer.agent.cleanupSessions
-  ) {
-    throw invalidOptions("reviewer.agent.cleanupSessions needs OpenCode 2.x.");
   }
 }
 

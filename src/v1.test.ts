@@ -42,12 +42,12 @@ describe("V1 plugin (opencode 1.x)", () => {
     ).rejects.toThrow('allToolsNativeAsks "review" needs OpenCode 2.x.');
   });
 
-  it("rejects reviewer session cleanup, which V1 cannot do", async () => {
+  it("accepts reviewer session cleanup on V1", async () => {
     const { context } = createContext();
     const { plugin } = createPlugin({ verdict: "allow" });
     await expect(
       plugin(context as never, { reviewer: { agent: { cleanupSessions: true } } }),
-    ).rejects.toThrow("reviewer.agent.cleanupSessions needs OpenCode 2.x.");
+    ).resolves.toBeDefined();
     await expect(
       plugin(context as never, { reviewer: { agent: { cleanupSessions: false } } }),
     ).resolves.toBeDefined();
@@ -558,6 +558,7 @@ function sdkClient(input: { create: unknown; prompt: unknown }) {
       create: vi.fn(async () => input.create),
       prompt: vi.fn(async () => input.prompt),
       abort: vi.fn(async () => undefined),
+      delete: vi.fn(async () => true),
     },
   };
 }
@@ -606,6 +607,23 @@ describe("V1 session client", () => {
     await client.abort({ sessionID: "review-session" });
 
     expect(sdk.session.abort).toHaveBeenCalledWith({
+      path: { id: "review-session" },
+      query: { directory: "/workspace" },
+    });
+  });
+
+  it("links the reviewer session to its parent and removes it through the SDK", async () => {
+    const sdk = sdkClient({ create: { id: "review-session" }, prompt: {} });
+    const client = createV1SessionClient({ client: sdk, directory: "/workspace" });
+
+    await client.create({ parentID: "origin-session" });
+    expect(sdk.session.create).toHaveBeenCalledWith({
+      query: { directory: "/workspace" },
+      body: { parentID: "origin-session" },
+    });
+
+    await client.remove?.({ sessionID: "review-session" });
+    expect(sdk.session.delete).toHaveBeenCalledWith({
       path: { id: "review-session" },
       query: { directory: "/workspace" },
     });

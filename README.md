@@ -126,17 +126,17 @@ inherits the originating session's variant. This syntax is not supported by the 
 }
 ```
 
-### Reviewer session lifecycle (OpenCode V2)
+### Reviewer session lifecycle
 
-On V2, reviewer sessions are linked to their originating session instead of
-cluttering the top-level session list. The reviewer transcript remains available
-by default for auditing the decision.
+On OpenCode (V1 and V2), reviewer sessions are linked to their originating
+session instead of cluttering the top-level session list. The reviewer
+transcript remains available by default for auditing the decision.
 
 Set `reviewer.agent.cleanupSessions: true` to delete reviewer sessions after a
 decision. Deletion is best-effort and **never delays** the verdict or timeout.
-This applies only to the OpenCode V2 agent runtime: setting it at all with the
-Claude/Codex SDK runtimes (even to `false`), or setting it to `true` on OpenCode 1.x,
-is rejected at startup, since it would have no effect there.
+This applies only to the OpenCode agent runtime: setting it at all with the
+Claude/Codex SDK runtimes (even to `false`) is rejected at startup, since it
+would have no effect there.
 
 ```json
 {
@@ -268,7 +268,7 @@ same System One API:
 | `reviewer.decision.onOversize`          | `"escalate"`              | Too large: `"escalate"` to a human, or hand it to the `"agent"` or `"chat"` reviewer                                                                    |
 | `reviewer.agent.maxInputBytes`          | `200000`                  | The agent reviewer escalates a prompt longer than this (UTF-8 bytes) unsent rather than let the session compact it                                      |
 | `reviewer.agent.runtime`                | `"opencode"`              | Where the agent reviewer runs: `"opencode"`, `"claude-agent-sdk"` or `"codex-sdk"` ([agent runtimes](#agent-runtimes))                                  |
-| `reviewer.agent.cleanupSessions`        | `false`                   | `opencode` runtime on OpenCode 2.x only: delete each reviewer session after its decision ([session lifecycle](#reviewer-session-lifecycle-opencode-v2)) |
+| `reviewer.agent.cleanupSessions`        | `false`                   | `opencode` runtime: delete each reviewer session after its decision ([session lifecycle](#reviewer-session-lifecycle)) |
 | `reviewer.agent.claudeAgentSdk.path`    | —                         | `claude-agent-sdk` only: absolute path of the installed `@anthropic-ai/claude-agent-sdk` package directory                                              |
 | `reviewer.agent.codexSdk.path`          | —                         | `codex-sdk` only: absolute path of the installed `@openai/codex-sdk` package directory                                                                  |
 
