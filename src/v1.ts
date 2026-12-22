@@ -46,6 +46,15 @@ const PERMISSION_ASK_EVENT_TYPES = new Set(["permission.updated", "permission.as
 const reviewerTools = Object.fromEntries(reviewerAllowedTools.map((tool) => [tool, true]));
 
 type SdkClient = {
+  // The generated SDK client, used for routes the pinned SDK types lack.
+  _client?: {
+    post?(input: {
+      url: string;
+      path?: Record<string, string>;
+      query?: Record<string, string>;
+      body?: unknown;
+    }): Promise<unknown>;
+  };
   session: {
     get?(input: { path: { id: string }; query: { directory: string } }): Promise<unknown>;
     messages?(input: {
@@ -143,6 +152,47 @@ function rejectV2OnlyOptions(configuration: PluginConfiguration): void {
   if (configuration.allToolsNativeAsks === "review") {
     throw invalidOptions('allToolsNativeAsks "review" needs OpenCode 2.x.');
   }
+}
+
+type PermissionResponder = {
+  client: unknown;
+  directory: string;
+};
+
+/**
+ * Answers a pending permission request. The modern `/permission/{id}/reply`
+ * route carries the reviewer's `message`, which OpenCode turns into
+ * `CorrectedError`: the model sees the reason and the session continues. The
+ * legacy session route has no message field, so it is only a fallback.
+ */
+async function respondToPermission(
+  context: PermissionResponder,
+  request: PermissionRequest,
+  decision: { verdict: "allow" | "deny"; reason: string },
+): Promise<void> {
+  const reply = decision.verdict === "allow" ? "once" : "reject";
+  const message = decision.verdict === "deny" ? decision.reason : undefined;
+  const sdk = context.client as SdkClient & {
+    postSessionIdPermissionsPermissionId(input: {
+      path: { id: string; permissionID: string };
+      query: { directory: string };
+      body: { response: "once" | "reject" };
+    }): Promise<unknown>;
+  };
+  if (sdk._client?.post) {
+    const result = await sdk._client.post({
+      url: "/permission/{requestID}/reply",
+      path: { requestID: request.id },
+      query: { directory: context.directory },
+      body: { reply, ...(message === undefined ? {} : { message }) },
+    });
+    if (!isRecord(result) || result.error === undefined) return;
+  }
+  await sdk.postSessionIdPermissionsPermissionId({
+    path: { id: request.sessionID, permissionID: request.id },
+    query: { directory: context.directory },
+    body: { response: reply },
+  });
 }
 
 export function createV1Plugin(dependencies: PluginDependencies): Plugin {
@@ -245,11 +295,7 @@ export function createV1Plugin(dependencies: PluginDependencies): Plugin {
         if (decision === undefined || intent.changed()) return;
 
         try {
-          await context.client.postSessionIdPermissionsPermissionId({
-            path: { id: request.sessionID, permissionID: request.id },
-            query: { directory: context.directory },
-            body: { response: decision.verdict === "allow" ? "once" : "reject" },
-          });
+          await respondToPermission(context, request, decision);
         } catch {
           // Fail closed: preserve the original human permission prompt.
         }

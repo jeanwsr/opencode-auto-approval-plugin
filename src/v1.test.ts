@@ -4,8 +4,9 @@ import { createV1Plugin, createV1SessionClient, reviewerAgentConfig } from "./v1
 
 type ReviewerVerdict = "allow" | "deny" | "escalate";
 
-function createContext() {
+function createContext(input: { modernReply?: boolean } = {}) {
   const reply = vi.fn(async () => true);
+  const post = vi.fn(async () => ({ data: true }));
   const messages = vi.fn(async (_input?: unknown): Promise<unknown> => []);
   const get = vi.fn(async (input: { path: { id: string } }): Promise<unknown> => ({
     data: { id: input.path.id },
@@ -14,11 +15,13 @@ function createContext() {
     context: {
       client: {
         session: { messages, get },
+        ...(input.modernReply === false ? {} : { _client: { post } }),
         postSessionIdPermissionsPermissionId: reply,
       },
       directory: "/workspace",
     },
     reply,
+    post,
     messages,
     get,
   };
@@ -91,7 +94,7 @@ describe("V1 plugin (opencode 1.x)", () => {
   it.each(["on-ask", "all-tools"])(
     "cancels stale %s approval when a new user prompt arrives",
     async (mode) => {
-      const { context, reply, messages } = createContext();
+      const { context, post, reply, messages } = createContext();
       const { plugin, review } = createPlugin({ verdict: "allow" });
       const hooks = await plugin(context as never, { mode, conversation: { enabled: false } });
       review.mockImplementationOnce(async () => {
@@ -108,6 +111,7 @@ describe("V1 plugin (opencode 1.x)", () => {
             properties: { id: "p", sessionID: "session-1", type: "bash" },
           },
         } as never);
+        expect(post).not.toHaveBeenCalled();
         expect(reply).not.toHaveBeenCalled();
       } else {
         await expect(
@@ -131,7 +135,7 @@ describe("V1 plugin (opencode 1.x)", () => {
   ])(
     "normalizes modern and legacy permission fields: $action",
     async ({ fields, action, pattern }) => {
-      const { context, reply } = createContext();
+      const { context, post } = createContext();
       const { plugin, review } = createPlugin({ verdict: "allow" });
       const hooks = await plugin(context as never, {});
       await hooks.event?.({
@@ -147,14 +151,14 @@ describe("V1 plugin (opencode 1.x)", () => {
       expect(review).toHaveBeenCalledWith(
         expect.objectContaining({ action, resource: { pattern, metadata: undefined } }),
       );
-      expect(reply).toHaveBeenCalledOnce();
+      expect(post).toHaveBeenCalledOnce();
     },
   );
 
   it.each([undefined, null, "", "   ", 42, {}])(
     "preserves the human prompt for invalid actions: %s",
     async (permission) => {
-      const { context, reply } = createContext();
+      const { context, post, reply } = createContext();
       const { plugin, review } = createPlugin({ verdict: "allow" });
       const hooks = await plugin(context as never, {});
       await hooks.event?.({
@@ -169,6 +173,7 @@ describe("V1 plugin (opencode 1.x)", () => {
         },
       } as never);
       expect(review).not.toHaveBeenCalled();
+      expect(post).not.toHaveBeenCalled();
       expect(reply).not.toHaveBeenCalled();
     },
   );
@@ -227,7 +232,7 @@ describe("V1 plugin (opencode 1.x)", () => {
   });
 
   it("auto-approves an ask request only when the reviewer allows it", async () => {
-    const { context, reply } = createContext();
+    const { context, post, reply } = createContext();
     const { plugin, review } = createPlugin({ verdict: "allow" });
     const hooks = await plugin(context as never, {});
 
@@ -247,11 +252,13 @@ describe("V1 plugin (opencode 1.x)", () => {
     });
 
     expect(review).toHaveBeenCalledOnce();
-    expect(reply).toHaveBeenCalledWith({
-      path: { id: "session-1", permissionID: "permission-1" },
+    expect(post).toHaveBeenCalledWith({
+      url: "/permission/{requestID}/reply",
+      path: { requestID: "permission-1" },
       query: { directory: "/workspace" },
-      body: { response: "once" },
+      body: { reply: "once" },
     });
+    expect(reply).not.toHaveBeenCalled();
   });
 
   it("passes the tracked user intent and model along, ignoring reviewer chatter", async () => {
@@ -427,8 +434,8 @@ describe("V1 plugin (opencode 1.x)", () => {
     );
   });
 
-  it("rejects a denied ask request through the SDK", async () => {
-    const { context, reply } = createContext();
+  it("rejects a denied ask request with the reviewer's reason", async () => {
+    const { context, post, reply } = createContext();
     const { plugin } = createPlugin({ verdict: "deny" });
     const hooks = await plugin(context as never, {});
 
@@ -442,6 +449,27 @@ describe("V1 plugin (opencode 1.x)", () => {
           patterns: ["rm -rf /"],
           metadata: {},
         },
+      },
+    } as never);
+
+    expect(post).toHaveBeenCalledWith({
+      url: "/permission/{requestID}/reply",
+      path: { requestID: "permission-1" },
+      query: { directory: "/workspace" },
+      body: { reply: "reject", message: "reviewed" },
+    });
+    expect(reply).not.toHaveBeenCalled();
+  });
+
+  it("falls back to the legacy permission route when the modern reply route is unavailable", async () => {
+    const { context, reply } = createContext({ modernReply: false });
+    const { plugin } = createPlugin({ verdict: "deny" });
+    const hooks = await plugin(context as never, {});
+
+    await hooks.event?.({
+      event: {
+        type: "permission.asked",
+        properties: { id: "permission-1", sessionID: "session-1", permission: "bash" },
       },
     } as never);
 
@@ -476,7 +504,7 @@ describe("V1 plugin (opencode 1.x)", () => {
   });
 
   it("auto-approves a permission.asked event (opencode >= 1.18 event name)", async () => {
-    const { context, reply } = createContext();
+    const { context, post } = createContext();
     const { plugin, review } = createPlugin({ verdict: "allow" });
     const hooks = await plugin(context as never, {});
 
@@ -498,10 +526,11 @@ describe("V1 plugin (opencode 1.x)", () => {
     });
 
     expect(review).toHaveBeenCalledOnce();
-    expect(reply).toHaveBeenCalledWith({
-      path: { id: "session-1", permissionID: "permission-1" },
+    expect(post).toHaveBeenCalledWith({
+      url: "/permission/{requestID}/reply",
+      path: { requestID: "permission-1" },
       query: { directory: "/workspace" },
-      body: { response: "once" },
+      body: { reply: "once" },
     });
   });
 
