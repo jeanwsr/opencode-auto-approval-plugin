@@ -8,6 +8,7 @@ import { reviewerApiKeys } from "./config.js";
 import { DecisionReviewer } from "./decision-reviewer.js";
 import { EscalationRulesReviewer } from "./escalation-rules.js";
 import { OversizeFallbackReviewer } from "./fallback-reviewer.js";
+import { ReasonLoggingReviewer, fileReasonLogger, reasonsLogPath } from "./reasons.js";
 import { RedactingReviewer } from "./redaction.js";
 import type { Reviewer } from "./reviewer.js";
 import type { PluginDependencies } from "./shared.js";
@@ -24,11 +25,18 @@ const defaultDependencies: PluginDependencies = {
     const reviewer =
       rules.length === 0 ? backend : new EscalationRulesReviewer({ reviewer: backend, rules });
     const audit = input.configuration.auditLog;
-    if (!audit.enabled || !audit.path) return reviewer;
-    return new AuditingReviewer({
-      reviewer,
-      configuration: input.configuration,
-      logger: createAuditLogger({ path: audit.path }),
+    const audited =
+      !audit.enabled || !audit.path
+        ? reviewer
+        : new AuditingReviewer({
+            reviewer,
+            configuration: input.configuration,
+            logger: createAuditLogger({ path: audit.path }),
+          });
+    return new ReasonLoggingReviewer({
+      reviewer: audited,
+      log: fileReasonLogger({ path: reasonsLogPath() }),
+      apiKeys: reviewerApiKeys(input.configuration),
     });
   },
 };

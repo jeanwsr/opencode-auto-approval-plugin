@@ -254,23 +254,23 @@ same System One API:
 }
 ```
 
-| Option                                  | Default                   | Description                                                                                                                                             |
-| --------------------------------------- | ------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `reviewer.backend`                      | `"agent"`                 | `"agent"`, `"chat"` or `"decision"`                                                                                                                     |
-| `reviewer.decision.provider`            | — (required)              | `"typesafe"` or `"cloudflare"`                                                                                                                          |
-| `reviewer.decision.apiKey`              | from the environment      | TypeSafe AI API key, or a Cloudflare API token with Workers AI access                                                                                   |
-| `reviewer.decision.baseURL`             | `https://api.typesafe.ai` | `typesafe` only: API origin; a bare HTTPS origin (HTTP only for loopback)                                                                               |
-| `reviewer.decision.accountId`           | from the environment      | `cloudflare` only: the 32-character account ID                                                                                                          |
-| `reviewer.decision.model`               | per provider (above)      | Model or alias; pin a version such as `jev-1.14.0` for stable behavior                                                                                  |
-| `reviewer.decision.minAllowProbability` | `0.6`                     | An `allow` answered with a lower probability becomes `escalate`                                                                                         |
-| `reviewer.decision.maxStateTokens`      | `28000`                   | Estimated size above which an operation is too large to send (1,000–60,000)                                                                             |
-| `reviewer.decision.longContext`         | off                       | `typesafe` only: `true` or `{ maxStateTokens, minAllowProbability }` to send larger operations with [long context](#long-context-typesafe)              |
-| `reviewer.decision.onOversize`          | `"escalate"`              | Too large: `"escalate"` to a human, or hand it to the `"agent"` or `"chat"` reviewer                                                                    |
-| `reviewer.agent.maxInputBytes`          | `200000`                  | The agent reviewer escalates a prompt longer than this (UTF-8 bytes) unsent rather than let the session compact it                                      |
-| `reviewer.agent.runtime`                | `"opencode"`              | Where the agent reviewer runs: `"opencode"`, `"claude-agent-sdk"` or `"codex-sdk"` ([agent runtimes](#agent-runtimes))                                  |
-| `reviewer.agent.cleanupSessions`        | `false`                   | `opencode` runtime: delete each reviewer session after its decision ([session lifecycle](#reviewer-session-lifecycle)) |
-| `reviewer.agent.claudeAgentSdk.path`    | —                         | `claude-agent-sdk` only: absolute path of the installed `@anthropic-ai/claude-agent-sdk` package directory                                              |
-| `reviewer.agent.codexSdk.path`          | —                         | `codex-sdk` only: absolute path of the installed `@openai/codex-sdk` package directory                                                                  |
+| Option                                  | Default                   | Description                                                                                                                                |
+| --------------------------------------- | ------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------ |
+| `reviewer.backend`                      | `"agent"`                 | `"agent"`, `"chat"` or `"decision"`                                                                                                        |
+| `reviewer.decision.provider`            | — (required)              | `"typesafe"` or `"cloudflare"`                                                                                                             |
+| `reviewer.decision.apiKey`              | from the environment      | TypeSafe AI API key, or a Cloudflare API token with Workers AI access                                                                      |
+| `reviewer.decision.baseURL`             | `https://api.typesafe.ai` | `typesafe` only: API origin; a bare HTTPS origin (HTTP only for loopback)                                                                  |
+| `reviewer.decision.accountId`           | from the environment      | `cloudflare` only: the 32-character account ID                                                                                             |
+| `reviewer.decision.model`               | per provider (above)      | Model or alias; pin a version such as `jev-1.14.0` for stable behavior                                                                     |
+| `reviewer.decision.minAllowProbability` | `0.6`                     | An `allow` answered with a lower probability becomes `escalate`                                                                            |
+| `reviewer.decision.maxStateTokens`      | `28000`                   | Estimated size above which an operation is too large to send (1,000–60,000)                                                                |
+| `reviewer.decision.longContext`         | off                       | `typesafe` only: `true` or `{ maxStateTokens, minAllowProbability }` to send larger operations with [long context](#long-context-typesafe) |
+| `reviewer.decision.onOversize`          | `"escalate"`              | Too large: `"escalate"` to a human, or hand it to the `"agent"` or `"chat"` reviewer                                                       |
+| `reviewer.agent.maxInputBytes`          | `200000`                  | The agent reviewer escalates a prompt longer than this (UTF-8 bytes) unsent rather than let the session compact it                         |
+| `reviewer.agent.runtime`                | `"opencode"`              | Where the agent reviewer runs: `"opencode"`, `"claude-agent-sdk"` or `"codex-sdk"` ([agent runtimes](#agent-runtimes))                     |
+| `reviewer.agent.cleanupSessions`        | `false`                   | `opencode` runtime: delete each reviewer session after its decision ([session lifecycle](#reviewer-session-lifecycle))                     |
+| `reviewer.agent.claudeAgentSdk.path`    | —                         | `claude-agent-sdk` only: absolute path of the installed `@anthropic-ai/claude-agent-sdk` package directory                                 |
+| `reviewer.agent.codexSdk.path`          | —                         | `codex-sdk` only: absolute path of the installed `@openai/codex-sdk` package directory                                                     |
 
 - Prefer the environment variables: `opencode.json` is often committed, and a key written there is
   shared with it. Surrounding whitespace in keys is trimmed. The plugin fails at startup when the
@@ -785,6 +785,23 @@ the plugin's `options` object (the second tuple item under `plugin` on OpenCode 
   Shutdown can lose queued records. There is no automatic rotation or retention policy; manage
   the file yourself. This is not a durable compliance ledger.
 
+### Review reasons log
+
+Every review verdict and its reason are appended to a human-readable line log at
+`${XDG_DATA_HOME:-~/.local/share}/opencode-auto-approval-plugin/reasons.log`:
+
+```text
+2026-12-22T10:00:00.000Z deny     bash | not allowed to delete files
+2026-12-22T10:01:00.000Z allow    read | reading the test file is expected
+```
+
+Each line holds the time, verdict (`allow`, `deny`, `escalate` or `error`), the
+reviewed action and the reviewer's reason. Newlines and tabs are flattened so
+every review stays on one line. Known credentials are redacted best-effort with
+the same rules as the audit log command redaction. The file is created with
+mode `0600`; write failures are dropped and never change a decision. The log is
+always on and has no configuration option.
+
 ### Bounded conversation context (opt-in)
 
 `conversation.enabled` defaults to `false`: the reviewer then sees only the latest captured prompt.
@@ -927,11 +944,11 @@ grant does not exist yet and the native ask stays with a human.
 
 ### Review modes
 
-| Mode                                                 | Reviewed operations                                           | `allow`                                              | `deny`                               | `escalate` / reviewer failure                             |
-| ---------------------------------------------------- | ------------------------------------------------------------- | ---------------------------------------------------- | ------------------------------------ | --------------------------------------------------------- |
-| `on-ask` (default)                                   | Only operations that OpenCode already decided should ask      | Approves the request once                            | Rejects the request                  | Leaves the OpenCode approval pending                      |
-| `all-tools`                                          | Every intercepted tool call, including OpenCode-allowed calls | Runs the tool                                        | Blocks the tool                      | Blocks the tool and reports that human review is required |
-| `all-tools` with `allToolsNativeAsks: "review"` (V2) | Every intercepted tool call, plus the native asks it raises   | Runs the tool and answers its same-action native ask | Blocks the tool                      | Blocks the tool; an extra native action is denied         |
+| Mode                                                 | Reviewed operations                                           | `allow`                                              | `deny`              | `escalate` / reviewer failure                             |
+| ---------------------------------------------------- | ------------------------------------------------------------- | ---------------------------------------------------- | ------------------- | --------------------------------------------------------- |
+| `on-ask` (default)                                   | Only operations that OpenCode already decided should ask      | Approves the request once                            | Rejects the request | Leaves the OpenCode approval pending                      |
+| `all-tools`                                          | Every intercepted tool call, including OpenCode-allowed calls | Runs the tool                                        | Blocks the tool     | Blocks the tool and reports that human review is required |
+| `all-tools` with `allToolsNativeAsks: "review"` (V2) | Every intercepted tool call, plus the native asks it raises   | Runs the tool and answers its same-action native ask | Blocks the tool     | Blocks the tool; an extra native action is denied         |
 
 On OpenCode 2.x, `on-ask` (and `all-tools` with `allToolsNativeAsks: "review"`, for the native asks
 of reviewed calls only) runs inside the `permission.evaluate` hook: an `allow` verdict turns the
